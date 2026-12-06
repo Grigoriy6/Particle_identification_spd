@@ -84,14 +84,16 @@ Double_t imf_etaMax         = 4.0;
  * ==========================================================================*/
 
 enum ImfLabel {
-    kImfCharged      = 0,
-    kImfPi0Merged    = 1,
-    kImfPi0Primary   = 2,
-    kImfPi0Secondary = 3,
-    kImfEtaPrimary   = 4,
-    kImfGammaPrimary = 5,
-    kImfOther        = 6,
-    kImfNLabels      = 7
+    kImfPi0Merged    = 0,
+    kImfPi0Primary   = 1,
+    kImfPi0Secondary = 2,
+    kImfEtaPrimary   = 3,
+    kImfGammaPrimary = 4,
+    kImfAntineutron  = 5,
+    kImfMergedOther  = 6,
+    kImfCharged      = 7,
+    kImfOther        = 8,
+    kImfNLabels      = 9
 };
 
 Bool_t imf_isSignal(Int_t label) { return label == kImfGammaPrimary; }

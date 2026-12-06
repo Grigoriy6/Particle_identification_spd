@@ -68,29 +68,40 @@
 //   primary / prompt particle : the particle itself is a root.
 //   secondary particle        : the particle has a mother row in the cluster.
 //
-// Classes (priority order, first match wins):
+// Classes, numbered in the order of the checks (first match wins):
 //
-//   3 pi0_secondary                : non-root pi0 with exactly ONE direct photon
+//   0 pi0_primary_merged           : root pi0, nE >= 2 (branch-energy photon
+//                                    children), energy-exclusivity.
+//   1 pi0_primary                  : root pi0, nE == 1, energy-exclusivity.
+//   2 pi0_secondary                : non-root pi0 with exactly ONE direct photon
 //                                    child that is an energy node (isEnergy);
 //                                    the only last_state==3 rows allowed are this
 //                                    pi0 and that photon. Other rows are ignored.
-//   0 contains_charged_particle_aw : any row (energy or ancestry) with non-zero
-//                                    charge.
-//   1 pi0_primary_merged           : root pi0, nE >= 2 (branch-energy photon
-//                                    children), energy-exclusivity.
-//   2 pi0_primary                  : root pi0, nE == 1, energy-exclusivity.
-//   4 eta_primary                  : root eta, nE == 1, energy-exclusivity.
-//   5 gamma_primary                : exactly one last_state==3 row; it is a
+//   3 eta_primary                  : root eta, nE == 1, energy-exclusivity.
+//   4 gamma_primary                : exactly one last_state==3 row; it is a
 //                                    photon (isEnergy), and its mother is a
 //                                    photon with generation == 0. The mother
 //                                    need not be a root; state_known is not
 //                                    checked.
-//   6 other                        : everything else
+//   5 antineutron                  : exactly ONE contributor
+//                                    (last_state == 3 && edep != 0) and that
+//                                    contributor is an antineutron (pdg -2112).
+//                                    Ancestry rows are not contributors.
+//   6 merged_clusters_besides_primpi0
+//                                  : two or more contributors, i.e. several
+//                                    particles merged into one cluster, and this
+//                                    is not the primary merged pi0 (class 0).
+//   7 contains_charged_particle_aw : any row (energy or ancestry) with non-zero
+//                                    charge.
+//   8 other                        : everything else
 //
-// Classes 1/2/4 use exclusivity over ENERGY rows only: ancestry rows
-// (edep == 0) are transparent. Class 3 is evaluated first, then class 0;
-// nE is the number of direct photon children whose branch contains an energy
-// node (last_state == 3 && edep != 0).
+// Classes 0/1/3 use exclusivity over ENERGY rows only: ancestry rows
+// (edep == 0) are transparent. nE is the number of direct photon children whose
+// branch contains an energy node (last_state == 3 && edep != 0).
+// A "contributor" is a row with last_state == 3 && edep != 0 (is_contributor in
+// the dataset); the code 0..4 classes are unaffected by classes 5..7, but the
+// charged class is now evaluated AFTER the pi0/eta/gamma and merged classes, so
+// a cluster with a charged hadron and a pi0 signature is labelled by the pi0.
 //______________________________________________________________________________
 
 #include <iostream>
@@ -135,26 +146,42 @@ Int_t  lrd_debugOtherTreeStateLimit   = 30;
  * Label codes
  * ==========================================================================*/
 
+/* Label codes are numbered in the order of the checks (first match wins):
+ *   0 pi0_primary_merged
+ *   1 pi0_primary
+ *   2 pi0_secondary
+ *   3 eta_primary
+ *   4 gamma_primary
+ *   5 antineutron
+ *   6 merged_clusters_besides_primpi0
+ *   7 contains_charged_particle_aw
+ *   8 other
+ * The numbering changed with the introduction of the last two physics classes,
+ * so labels produced by older versions of this macro are not comparable. */
 enum LrdLabel {
-    kLrdCharged      = 0,
-    kLrdPi0Merged    = 1,
-    kLrdPi0Primary   = 2,
-    kLrdPi0Secondary = 3,
-    kLrdEtaPrimary   = 4,
-    kLrdGammaPrimary = 5,
-    kLrdOther        = 6,
-    kLrdNLabels      = 7
+    kLrdPi0Merged    = 0,
+    kLrdPi0Primary   = 1,
+    kLrdPi0Secondary = 2,
+    kLrdEtaPrimary   = 3,
+    kLrdGammaPrimary = 4,
+    kLrdAntineutron  = 5,
+    kLrdMergedOther  = 6,
+    kLrdCharged      = 7,
+    kLrdOther        = 8,
+    kLrdNLabels      = 9
 };
 
-std::string lrd_labelName(Int_t code) //standard labeling
+std::string lrd_labelName(Int_t code)
 {
     switch (code) {
-        case kLrdCharged:      return "contains_charged_particle_aw";
         case kLrdPi0Merged:    return "pi0_primary_merged";
         case kLrdPi0Primary:   return "pi0_primary";
         case kLrdPi0Secondary: return "pi0_secondary";
         case kLrdEtaPrimary:   return "eta_primary";
         case kLrdGammaPrimary: return "gamma_primary";
+        case kLrdAntineutron:  return "antineutron";
+        case kLrdMergedOther:  return "merged_clusters_besides_primpi0";
+        case kLrdCharged:      return "contains_charged_particle_aw";
         default:               return "other";
     }
 }
@@ -591,12 +618,6 @@ Int_t lrd_classify(const std::vector<LrdRow>& rows,
         if (onlyAllowed) return kLrdPi0Secondary;
     }
 
-    /* priority 0: any charged row, including ancestry rows */
-    for (Int_t i = 0; i < n; ++i) {
-        if (lrd_isCharged(rows[i].pdg, chargeCache, unknownPdg, nuclearResolved))
-            return kLrdCharged;
-    }
-
     Bool_t hasPrimaryMerged   = kFALSE;  /* root pi0, >=2 energy photons, exclusive */
     Bool_t hasPrimarySingle   = kFALSE;  /* root pi0, 1 energy photon, exclusive   */
     Bool_t hasEtaPrimary      = kFALSE;  /* root eta, 1 energy photon, exclusive   */
@@ -688,6 +709,26 @@ Int_t lrd_classify(const std::vector<LrdRow>& rows,
                     return kLrdGammaPrimary;
             }
         }
+    }
+
+    /* priority 5: exactly one contributor (a last_state==3 row) and it is an
+       antineutron (pdg -2112). Ancestry rows are not contributors. */
+    Int_t nContrib = 0, contribPdg = 0;
+    for (Int_t i = 0; i < n; ++i) {
+        if (!isEnergy[i]) continue;
+        ++nContrib;
+        contribPdg = rows[i].pdg;
+    }
+    if (nContrib == 1 && contribPdg == -2112) return kLrdAntineutron;
+
+    /* priority 6: two or more contributors - several particles merged into one
+       cluster, and this is not the primary merged pi0 (class 0, checked above). */
+    if (nContrib >= 2) return kLrdMergedOther;
+
+    /* priority 7: any charged row, including ancestry rows */
+    for (Int_t i = 0; i < n; ++i) {
+        if (lrd_isCharged(rows[i].pdg, chargeCache, unknownPdg, nuclearResolved))
+            return kLrdCharged;
     }
 
     if (out) {

@@ -23,7 +23,7 @@
 // std::map<std::string>/std::map<int> nodes needed tens of GB).
 //
 // Output: one HTML file with the dataset metadata header and an accordion over
-// the label classes 0..6; every class expands into the full table of its trees
+// the label classes 0..8; every class expands into the full table of its trees
 // (count, % of the class, % of the dataset, <E>, <n_cells>) with search,
 // sorting and "show all".  Also a CSV with the same table.
 //
@@ -292,13 +292,15 @@ std::string ts_renderForestPack(const TsPack& p,
 std::string ts_labelName(Int_t l)
 {
     switch (l) {
-        case 0: return "contains_charged_particle_aw";
-        case 1: return "pi0_primary_merged";
-        case 2: return "pi0_primary";
-        case 3: return "pi0_secondary";
-        case 4: return "eta_primary";
-        case 5: return "gamma_primary";
-        case 6: return "other";
+        case 0: return "pi0_primary_merged";
+        case 1: return "pi0_primary";
+        case 2: return "pi0_secondary";
+        case 3: return "eta_primary";
+        case 4: return "gamma_primary";
+        case 5: return "antineutron";
+        case 6: return "merged_clusters_besides_primpi0";
+        case 7: return "contains_charged_particle_aw";
+        case 8: return "other";
         default: return Form("label_%d", l);
     }
 }
@@ -707,7 +709,7 @@ void TreeStatisticsViewer(
     else
         js << "    [\"energy min/mean/max, GeV\", \"n/a (no cluster passes the cuts)\"],\n";
     js << "    [\"mean n_cells\", \"" << ts_num(nClusters ? (Double_t)cellsSum / nClusters : 0, 2) << "\"],\n";
-    js << "    [\"labels\", \"" << ts_json("0..6") << "\"]";
+    js << "    [\"labels\", \"" << ts_json("0..8") << "\"]";
 
     /* provenance and pre-cut rows declared by the dataset itself */
     std::vector<std::pair<std::string, std::string> > extra;
@@ -769,7 +771,7 @@ void TreeStatisticsViewer(
     js << "  \"classes\": [\n";
 
     Bool_t firstClass = kTRUE;
-    for (Int_t l = 0; l < 7; ++l) {
+    for (Int_t l = 0; l < 9; ++l) {
         std::map<std::string, TsStat>* cm = byClass.count(l) ? &byClass[l] : 0;
         Long64_t cls = 0;
         if (cm)

@@ -25,7 +25,7 @@ MarkedDataset.root   clusters(+label) / cells / mcparts / metadata
 | файл | шаг | что делает | пишет |
 |---|---|---|---|
 | `Reco2RawDatasetFullMCTree.C` | 1 | RECO DST → плоские деревья `clusters`/`cells`/`mcparts`; `mcparts` — полная правда: вкладчики `fData` + поднятые по `MCParticles` предки | `*.root` |
-| `LabelFilterRawDataset.C` | 2 | правила **v2**: классы 0…6, опциональные E/pT-отсечки, `file_id` | `*Label*.root` |
+| `LabelFilterRawDataset.C` | 2 | правила **v3**: классы 0…8 (добавлены `antineutron` и `merged_clusters_besides_primpi0`), порядок проверок = нумерация, опциональные E/pT-отсечки, `file_id` | `*Label*.root` |
 | `AddMetadata.C` | 2b | вшивает провенанс в итоговый merged: дерево `metadata` (key/value, 32 ключа) | `*.root` |
 | `InvariantMassFilter.C` | 3a | все пары кластеров в событии, `m=√(2E₁E₂(1−cosθ))`, скан окна `dM` вокруг m(π⁰)/m(η), 3 ROC | png/root/csv |
 | `ClusterTreeStatistics.C` | 3b | изоморфно-инвариантные ключи деревьев (pdg / states / deposit), полные таблицы | root/csv + консоль |

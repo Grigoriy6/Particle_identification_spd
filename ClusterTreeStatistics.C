@@ -81,7 +81,7 @@ Int_t  cts_dumpLimit   = 0;     /* first N clusters: indented tree dump */
 Bool_t cts_writeRoot   = kTRUE;
 Bool_t cts_writeCsv    = kTRUE;
 
-const Int_t cts_nLabels = 7;
+const Int_t cts_nLabels = 9;
 
 /* ============================================================================
  * Small helpers
@@ -90,13 +90,15 @@ const Int_t cts_nLabels = 7;
 const char* cts_labelName(Int_t l)
 {
     switch (l) {
-        case 0: return "contains_charged_particle_aw";
-        case 1: return "pi0_primary_merged";
-        case 2: return "pi0_primary";
-        case 3: return "pi0_secondary";
-        case 4: return "eta_primary";
-        case 5: return "gamma_primary";
-        case 6: return "other";
+        case 0: return "pi0_primary_merged";
+        case 1: return "pi0_primary";
+        case 2: return "pi0_secondary";
+        case 3: return "eta_primary";
+        case 4: return "gamma_primary";
+        case 5: return "antineutron";
+        case 6: return "merged_clusters_besides_primpi0";
+        case 7: return "contains_charged_particle_aw";
+        case 8: return "other";
         default: return "?";
     }
 }
