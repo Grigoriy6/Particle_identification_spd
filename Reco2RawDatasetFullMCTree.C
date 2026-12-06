@@ -9,21 +9,33 @@
 // energy nodes are those with last_state == 3 and edep != 0) and walks up the
 // TRUE MC mother chain (SpdMCParticle::GetMotherId()) in MCParticles, adding
 // every ancestor that the cluster-info maker omitted (e.g. the pi0 in
-// K_S0 -> pi0 -> gamma, the e+/e- in gamma -> e+e- -> gamma_brem) and finally
-// the generator-level (generation == 0) primary that produced the cluster
-// (rho, omega, K* ...).  Quarks/gluons/systems are never stored.
+// K_S0 -> pi0 -> gamma, the e+/e- in gamma -> e+e- -> gamma_brem) and keeps
+// climbing up to the parton.  Quarks/gluons/systems are never stored.
+//
+// The climb has deliberately NO stop at generation 0.  Because partons are
+// never written, "the mother is absent from the cluster rows" then means
+// exactly one thing: the row is the first hadron produced by hadronisation,
+// i.e. the particle that came straight out of a parton / the primary
+// interaction.  That is the definition of a forest root used by
+// LabelFilterRawDataset.C and by the tree viewer.  Stopping at generation 0
+// used to cut chains like f2(2203) -> rho -> ... in the middle and left rows
+// whose mother exists in the event but was not written for the cluster
+// (701 such rows in the minbias sample: false roots for the labeller).
 //
 // The resulting forest is rebuilt by matching motherid to another row's
-// mcuniqueid (within one cluster).  A mother that is not stored (parton, or
-// anything outside the chain) is, by convention, a forest root.
+// mcuniqueid (within one cluster).
 //
 // mcparts schema (superset of Reco2RawDataset.C):
-//   run_id, event_id, cluster_id
+//   run_id, event_id, cluster_id, file_id
 //   first_state, last_state : from fData; -1 for ancestors that are not in fData
 //   pdg, generation, edep   : edep = 0 for ancestors that are not in fData
 //   mcuniqueid              : global MC particle id
 //   motherid                : TRUE global MC mother id (MCParticles) for every
-//                             row, -1 for a root
+//                             row.  For a root it is still the true id of the
+//                             unseen parton mother (>= 0); a row is a root
+//                             because that id is not present among the cluster
+//                             rows, not because motherid is -1.  motherid < 0
+//                             means "no MC mother at all" (beam/primary).
 //   fdata_motherid          : local fData parent id (the collapsed link), -1
 //   in_fdata, is_contributor: flags (is_contributor = last_state==3 && edep!=0)
 //   state_known             : 1 = row from fData (first/last state are real),
@@ -32,10 +44,24 @@
 //   depth                   : distance from the cluster forest root (0 = root)
 //   start_x/y/z, start_px/py/pz, start_E, start_t, vproc, vmodule
 //
-// Labels move on purpose: the cluster row set now contains the true ancestors,
-// so a neutral cluster whose gen-0 parent is charged becomes class 0 and the
-// strict exclusivity classes (1/2/4/5) shrink.  That is the intended fix of the
-// classification, which used to be blind to the omitted particles.
+// Labelling (see LabelFilterRawDataset.C) is purely topological: an ENERGY row
+// is edep != 0, a ROOT is a row whose mother is not written in the cluster,
+// primary classes (1/2/4/5) require the candidate itself to be a root, and the
+// charge test and the strict exclusivity are evaluated over the energy rows
+// only.  Ancestry rows (edep == 0) are transparent.  Consequences on the
+// minbias sample: class 0 stays at the charged-contributor count, resonance-fed
+// pi0 (omega -> pi0 gamma, Delta -> pi0 N, K* -> pi0 K, eta' -> pi0 gamma ...)
+// lands in pi0_secondary, and gamma_primary is 0 because every generation-1
+// photon has a hadron mother and therefore is not a root.
+//
+// Multi-cycle input: a production file can hold several cycles of the 'spdsim'
+// tree (the output was opened for writing more than once).  By default only the
+// highest cycle is read - it is the complete write (4000 events in the minbias
+// example, while ;62 holds 3968 entries of the same stream).  Set
+// f2r_useAllCycles = kTRUE to read every cycle, e.g. for a real concatenation of
+// sub-files.  The cycles may duplicate events: in the minbias file the union of
+// ;62 and ;63 gives 7968 event entries but exactly the same 3407 clustered
+// events as ;63 alone.
 //
 // Caveat: the state regions (0..3) are a property of the cluster MC info, not
 // of MCParticles, so ancestors absent from fData carry first_state = last_state
@@ -44,6 +70,7 @@
 // Run (cwd macro/):
 //   root -l -b -q 'spdroot_mephi/Reco2RawDatasetFullMCTree.C()'
 //   root -l -b -q 'spdroot_mephi/Reco2RawDatasetFullMCTree.C("in.root","out.root",100,kFALSE,kTRUE)'
+//   root -l -b -q 'spdroot_mephi/Reco2RawDatasetFullMCTree.C("in.root","out.root",-1,kFALSE,kFALSE,7)'
 //______________________________________________________________________________
 
 #include <iostream>
@@ -63,6 +90,7 @@
 #include <TParticlePDG.h>
 #include <TVector3.h>
 
+#include "FairFileSource.h"
 #include "SpdMCDataIterator.h"
 #include "SpdEcalRCCluster.h"
 #include "SpdEcalClusterMCInfo.h"
@@ -87,16 +115,36 @@ Bool_t f2r_filterEnergy    = kTRUE;
 
 /* True-tree switches.
  *
- * The climb always goes from a contributor up to the parton, so the top row of
- * every cluster tree is the first hadron produced by hadronisation (the particle
- * that came straight out of a parton). Partons themselves are never stored
- * (f2r_skipPartons), therefore "the mother is absent from the cluster rows"
- * means exactly "the mother is a parton": this is the definition of a root used
- * by LabelFilterRawDataset.C and by the tree viewer. There is deliberately no
- * stop at generation 0 - stopping there used to leave e.g. f2(2203) -> rho
- * chains cut in the middle and produced 701 false roots in minbias. */
+ * The climb goes from every contributor up to the parton and partons are never
+ * stored (f2r_skipPartons), so the top row of every cluster tree is the first
+ * hadron produced by hadronisation (the particle that came straight out of a
+ * parton).  Therefore "the mother is absent from the cluster rows" means
+ * exactly "the mother is a parton": that is the root definition used by
+ * LabelFilterRawDataset.C and by the tree viewer.
+ *
+ * There is deliberately NO stop at generation 0: such a stop cut e.g.
+ * f2(2203) -> rho chains in the middle and produced 701 rows in the minbias
+ * sample whose mother exists in the event but was not written for the cluster
+ * (false roots for the labeller). */
 Bool_t f2r_skipPartons       = kTRUE;  /* never store quarks/gluons/systems          */
 Int_t  f2r_maxDepth          = 50;     /* hard guard against broken chains          */
+
+/* Read every 'spdsim' cycle of the input file, not only the highest one.
+ *
+ * A production file can contain several cycles of the 'spdsim' tree: the output
+ * was opened for writing more than once.  The minbias example RECO DST has
+ *   ;62 - 3968 entries, written 06:06:41
+ *   ;63 - 4000 entries, written 06:08:52
+ * Standard ROOT reads only the highest cycle (;63 -> 4000 events), which is the
+ * default here.
+ *
+ * CAUTION: the cycles are NOT necessarily disjoint.  In that same file ;62 is a
+ * partial earlier write of the SAME event stream: reading both passes 7968
+ * event entries, but only 6786 distinct (run, event) pairs survive and 3379 of
+ * them have an identical cluster signature - the union equals exactly the 3407
+ * events of the ;63-only run.  Enable this switch only when you know that the
+ * cycles hold different events (a true concatenation of sub-files). */
+Bool_t f2r_useAllCycles      = kFALSE; /* kTRUE = read every 'spdsim' cycle        */
 
 /* ============================================================================
  * Helpers
@@ -119,6 +167,64 @@ std::string f2r_pdgName(Int_t pdg)
     if (p && p->GetName() && p->GetName()[0]) return std::string(p->GetName());
     return std::string(Form("pdg_%d", pdg));
 }
+
+/* ROOT file may contain several cycles of the 'spdsim' tree (the output was
+   opened for writing more than once).  TFile::Get() returns the highest cycle
+   only, so the other cycles have to be added to the input chain explicitly -
+   but only when f2r_useAllCycles is set, because the cycles may duplicate
+   events.  Returns the cycle numbers in ascending order; when 'entries' is
+   given it is filled with the number of entries of each cycle. */
+std::vector<Int_t> f2r_treeCycles(const TString& file,
+                                  std::vector<Long64_t>* entries = 0)
+{
+    std::vector<Int_t> cycles;
+    if (entries) entries->clear();
+
+    TFile* f = TFile::Open(file, "READ");
+    if (!f || f->IsZombie()) {
+        if (f) delete f;
+        return cycles;
+    }
+
+    std::vector<std::pair<Int_t, Long64_t> > found;
+    TIter next(f->GetListOfKeys());
+    TKey* key = 0;
+    while ((key = (TKey*)next())) {
+        if (TString(key->GetName()) != "spdsim") continue;
+        Long64_t n = -1;
+        TObject* obj = key->ReadObj();
+        TTree* t = dynamic_cast<TTree*>(obj);
+        if (t) n = t->GetEntries();
+        found.push_back(std::make_pair(key->GetCycle(), n));
+    }
+
+    f->Close();
+    delete f;
+
+    std::sort(found.begin(), found.end());
+    for (size_t i = 0; i < found.size(); ++i) {
+        cycles.push_back(found[i].first);
+        if (entries) entries->push_back(found[i].second);
+    }
+    return cycles;
+}
+
+/* SpdMCDataIterator subclass giving access to the protected FairFileSource. */
+class SpdMCDataIteratorAllCycles : public SpdMCDataIterator {
+public:
+    void AddCycleFile(const TString& file, Int_t cycle)
+    {
+        if (!fSource) return;
+
+        TChain* chain = fSource->GetInChain();
+        if (!chain) return;
+
+        chain->AddFile(Form("%s/spdsim;%d", file.Data(), cycle));
+        fNEvents = (Int_t)chain->GetEntries();
+        fNFiles  = 2;            /* makes NextEvent() renumber event_id */
+        GenerateRunId();
+    }
+};
 
 struct F2rNode {
     Int_t    id, motherTrue, treeMother, fdataMother, pdg, gen, fs, ls, vproc, vmod;
@@ -172,7 +278,8 @@ void Reco2RawDatasetFullMCTree(
     const TString& outFile = "spdroot_mephi/dataset_raw_hits_data/minbias_raw_detailed/testminbias_fullmc.root",
     Int_t  maxEvents = -1,
     Bool_t append    = kFALSE,
-    Bool_t debug     = kFALSE)
+    Bool_t debug     = kFALSE,
+    Int_t  fileId    = 0)
 {
     /* ------------------------------ output ---------------------------------- */
 
@@ -181,17 +288,19 @@ void Reco2RawDatasetFullMCTree(
     TTree* tCells = 0;
     TTree* tMCParts = 0;
 
-    Int_t    cl_runId = 0, cl_eventId = 0, cl_clusterId = 0, cl_nCells = 0;
+    Int_t    cl_runId = 0, cl_eventId = 0, cl_clusterId = 0, cl_fileId = 0;
+    Int_t    cl_nCells = 0;
     Double_t cl_energy = 0, cl_eta = 0, cl_phi = 0, cl_noise = 0;
     std::vector<int>* cl_pdgS0 = 0;
     std::vector<int>* cl_pdgS1 = 0;
     std::vector<int>* cl_pdgS2 = 0;
 
-    Int_t    ce_runId = 0, ce_eventId = 0, ce_clusterId = 0, ce_cellId = 0;
+    Int_t    ce_runId = 0, ce_eventId = 0, ce_clusterId = 0, ce_fileId = 0;
+    Int_t    ce_cellId = 0;
     Int_t    ce_part = -1;
     Double_t ce_energy = 0, ce_eta = 0, ce_phi = 0, ce_x = 0, ce_y = 0, ce_z = 0;
 
-    Int_t    mp_runId = 0, mp_eventId = 0, mp_clusterId = 0;
+    Int_t    mp_runId = 0, mp_eventId = 0, mp_clusterId = 0, mp_fileId = 0;
     Int_t    mp_firstState = -1, mp_lastState = -1, mp_pdg = 0, mp_generation = -1;
     Double_t mp_edep = 0;
     Int_t    mp_mcUniqueId = -1, mp_motherId = -1, mp_fdataMotherId = -1;
@@ -219,6 +328,8 @@ void Reco2RawDatasetFullMCTree(
             tClusters->SetBranchAddress("run_id",     &cl_runId);
             tClusters->SetBranchAddress("event_id",   &cl_eventId);
             tClusters->SetBranchAddress("cluster_id", &cl_clusterId);
+            if (tClusters->GetBranch("file_id"))
+                tClusters->SetBranchAddress("file_id", &cl_fileId);
             tClusters->SetBranchAddress("energy",     &cl_energy);
             tClusters->SetBranchAddress("eta",        &cl_eta);
             tClusters->SetBranchAddress("phi",        &cl_phi);
@@ -234,6 +345,7 @@ void Reco2RawDatasetFullMCTree(
             tClusters->Branch("run_id",     &cl_runId,     "run_id/I");
             tClusters->Branch("event_id",   &cl_eventId,   "event_id/I");
             tClusters->Branch("cluster_id", &cl_clusterId, "cluster_id/I");
+            tClusters->Branch("file_id",    &cl_fileId,    "file_id/I");
             tClusters->Branch("energy",     &cl_energy,    "energy/D");
             tClusters->Branch("eta",        &cl_eta,       "eta/D");
             tClusters->Branch("phi",        &cl_phi,       "phi/D");
@@ -252,6 +364,8 @@ void Reco2RawDatasetFullMCTree(
             tCells->SetBranchAddress("run_id",     &ce_runId);
             tCells->SetBranchAddress("event_id",   &ce_eventId);
             tCells->SetBranchAddress("cluster_id", &ce_clusterId);
+            if (tCells->GetBranch("file_id"))
+                tCells->SetBranchAddress("file_id", &ce_fileId);
             tCells->SetBranchAddress("cell_id",    &ce_cellId);
             tCells->SetBranchAddress("energy",     &ce_energy);
             tCells->SetBranchAddress("eta",        &ce_eta);
@@ -265,6 +379,7 @@ void Reco2RawDatasetFullMCTree(
             tCells->Branch("run_id",     &ce_runId,     "run_id/I");
             tCells->Branch("event_id",   &ce_eventId,   "event_id/I");
             tCells->Branch("cluster_id", &ce_clusterId, "cluster_id/I");
+            tCells->Branch("file_id",    &ce_fileId,    "file_id/I");
             tCells->Branch("cell_id",    &ce_cellId,    "cell_id/I");
             tCells->Branch("energy",     &ce_energy,    "energy/D");
             tCells->Branch("eta",        &ce_eta,       "eta/D");
@@ -288,6 +403,7 @@ void Reco2RawDatasetFullMCTree(
         tMCParts->Branch("run_id",     &mp_runId,     "run_id/I");
         tMCParts->Branch("event_id",   &mp_eventId,   "event_id/I");
         tMCParts->Branch("cluster_id", &mp_clusterId, "cluster_id/I");
+        tMCParts->Branch("file_id",    &mp_fileId,    "file_id/I");
         tMCParts->Branch("first_state", &mp_firstState, "first_state/I");
         tMCParts->Branch("last_state",  &mp_lastState,  "last_state/I");
         tMCParts->Branch("pdg",        &mp_pdg,        "pdg/I");
@@ -314,7 +430,7 @@ void Reco2RawDatasetFullMCTree(
 
     /* ------------------------------ iterator -------------------------------- */
 
-    SpdMCDataIterator* IT = new SpdMCDataIterator();
+    SpdMCDataIteratorAllCycles* IT = new SpdMCDataIteratorAllCycles();
     IT->AddSourceFile(inFile);
     IT->ActivateBranch("MCEvent.");
     IT->ActivateBranch("MCParticles");
@@ -322,6 +438,30 @@ void Reco2RawDatasetFullMCTree(
     IT->ActivateBranch("RCEcalClusters");
     IT->ActivateBranch("MCEcalClustersInfo");
     IT->Init();
+
+    /* Init() opened the highest 'spdsim' cycle.  Report the cycles that are
+       present; add the lower ones only on request (they may duplicate events). */
+    std::vector<Long64_t> treeEntries;
+    std::vector<Int_t> treeCycles = f2r_treeCycles(inFile, &treeEntries);
+    if (treeCycles.size() > 1) {
+        std::cout << "Input contains " << treeCycles.size()
+                  << " 'spdsim' cycles:" << std::endl;
+        for (size_t ic = 0; ic < treeCycles.size(); ++ic)
+            std::cout << "  ;" << treeCycles[ic] << "  "
+                      << ((ic < treeEntries.size()) ? treeEntries[ic] : (Long64_t)-1)
+                      << " entries" << std::endl;
+        if (f2r_useAllCycles) {
+            for (size_t ic = 0; ic + 1 < treeCycles.size(); ++ic) {
+                std::cout << "  add cycle " << treeCycles[ic] << std::endl;
+                IT->AddCycleFile(inFile, treeCycles[ic]);
+            }
+        } else {
+            std::cout << "  reading the highest cycle only; set "
+                         "f2r_useAllCycles = kTRUE to read all of them "
+                         "(cycles may duplicate events)" << std::endl;
+        }
+    }
+    IT->Reset();
 
     const SpdMCEvent* Event_ = IT->GetEvent();
     const TClonesArray* Particles_ = IT->GetParticles();
@@ -552,6 +692,7 @@ void Reco2RawDatasetFullMCTree(
                 mp_runId = runId;
                 mp_eventId = eventId;
                 mp_clusterId = clusterId;
+                mp_fileId = fileId;
                 mp_firstState = n.fs;
                 mp_lastState = n.ls;
                 mp_pdg = n.pdg;
@@ -594,6 +735,7 @@ void Reco2RawDatasetFullMCTree(
                     ce_runId = runId;
                     ce_eventId = eventId;
                     ce_clusterId = clusterId;
+                    ce_fileId = fileId;
                     ce_cellId = i;
                     ce_energy = energy;
                     ce_eta = pos.Eta();
@@ -613,6 +755,7 @@ void Reco2RawDatasetFullMCTree(
                 cl_runId = runId;
                 cl_eventId = eventId;
                 cl_clusterId = clusterId;
+                cl_fileId = fileId;
                 cl_energy = sumE;
                 cl_eta = clusterEta;
                 cl_phi = clusterPhi;

@@ -13,7 +13,7 @@ set -u
 DIR=$(cd "$(dirname "$0")" && pwd)
 MAN="$DIR/MANIFEST.tsv"
 
-FILES="Reco2RawDatasetFullMCTree.C LabelFilterRawDataset.C InvariantMassFilter.C ClusterTreeStatistics.C TreeStatisticsViewer.C"
+FILES="Reco2RawDatasetFullMCTree.C LabelFilterRawDataset.C AddMetadata.C InvariantMassFilter.C ClusterTreeStatistics.C TreeStatisticsViewer.C"
 
 # откуда взят каждый файл, путь относительно корня spdroot
 origin_of() {

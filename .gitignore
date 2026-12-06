@@ -10,3 +10,5 @@
 *.lnk
 __pycache__/
 .DS_Store
+full_all_manifest.tsv
+retry_all_manifest.tsv

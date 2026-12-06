@@ -17,28 +17,40 @@ MarkedDataset.root   clusters(+label) / cells / mcparts / metadata
    └── TreeStatisticsViewer.C       HTML-вьюер деревьев (стриминговый)
 ```
 
+Дерево `metadata` (провенанс) вшивает отдельный шаг `AddMetadata.C` после
+объединения (см. таблицу файлов); операционный слой Slurm — в `ops/`.
+
 ## Файлы
 
 | файл | шаг | что делает | пишет |
 |---|---|---|---|
 | `Reco2RawDatasetFullMCTree.C` | 1 | RECO DST → плоские деревья `clusters`/`cells`/`mcparts`; `mcparts` — полная правда: вкладчики `fData` + поднятые по `MCParticles` предки | `*.root` |
 | `LabelFilterRawDataset.C` | 2 | правила **v2**: классы 0…6, опциональные E/pT-отсечки, `file_id` | `*Label*.root` |
+| `AddMetadata.C` | 2b | вшивает провенанс в итоговый merged: дерево `metadata` (key/value, 32 ключа) | `*.root` |
 | `InvariantMassFilter.C` | 3a | все пары кластеров в событии, `m=√(2E₁E₂(1−cosθ))`, скан окна `dM` вокруг m(π⁰)/m(η), 3 ROC | png/root/csv |
 | `ClusterTreeStatistics.C` | 3b | изоморфно-инвариантные ключи деревьев (pdg / states / deposit), полные таблицы | root/csv + консоль |
 | `TreeStatisticsViewer.C` | 3c | агрегированные деревья в self-contained HTML; merge-join по `(file_id,run,event,cluster)` — тянет 19 ГБ | html/csv |
+| `ops/` | — | Slurm-раннеры (raw → label → merge+metadata), генератор манифеста, финальный валидатор; см. `ops/README.md` | — |
 
 Сигнатуры (по умолчанию):
 
 ```cpp
-Reco2RawDatasetFullMCTree(inFile, outFile, maxEvents=-1, append=kFALSE, debug=kFALSE)
+Reco2RawDatasetFullMCTree(inFile, outFile, maxEvents=-1, append=kFALSE, debug=kFALSE, fileId=0)
 LabelFilterRawDataset(inFile, outFile, maxEvents=-1, debug=kTRUE,
                       useEnergyFilter=kFALSE, minEnergy=1.0,
                       usePtFilter=kFALSE, minPt=1.0, fileId=-1)
+AddMetadata(finalFile, manifest, macroPath, stage="labeled", generator="...",
+            spdroot="v4174-dev", pt_threshold=1.0, use_pt_filter=1,
+            use_energy_filter=0, clusters_in=-1, events_processed=-1,
+            energy_threshold=-1)
 InvariantMassFilter(inFile, outDir, maxEvents=-1, nSteps=300, dMmax=0.30)
 ClusterTreeStatistics(inFile, outDir, maxEvents=-1, dumpLimit=-1, topN=-1)
 TreeStatisticsViewer(inFile, outHtml, ptMin=0, enMin=0, enMax=1e30,
                      maxClusters=-1, maxTreesPerClass=0, enDatasetMin=0)
 ```
+
+`Reco2Raw...` по умолчанию читает только старший цикл `spdsim`
+(`f2r_useAllCycles=kFALSE`); `kTRUE` — только для настоящей конкатенации.
 
 ## Запуск (в контейнере SPDRoot)
 
@@ -78,8 +90,12 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 - В `spdroot` рядом (`macro/spdroot_mephi/LabelFilterRawDataset.C`) лежит **v1**:
   md5 `7263b35a7dd9f8f095d0d4937f9507fd`, ею размечены `labeled_dataset_4m*.root`
   (27.11) — там класса 5 (сигнал масс-фильтра) нет вообще.
-- Остальные четыре файла — копии файлов из `macro/spdroot_mephi/`; хеши, размеры,
-  даты и происхождение — в `MANIFEST.tsv`.
+- `Reco2RawDatasetFullMCTree.C` — версия с `file_id` и `f2r_useAllCycles`
+  (ею сделан raw для 9899); дефолты путей приведены к стилю репозитория
+  (относительные `rucio/...`). `AddMetadata.C` — отдельный шаг вшивания
+  провенанса (в `spdroot` его не было).
+- Остальные файлы — копии из `macro/spdroot_mephi/`; хеши, размеры, даты и
+  происхождение — в `MANIFEST.tsv`.
 
 ## Состояние на 06.12.2026
 
@@ -87,10 +103,13 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 
 | файл | кластеров | размер | правила | класс 5 |
 |---|---|---|---|---|
-| `labeled_dataset_full_pt1GeV.root` | 6 756 522 / 5 774 705 событий | 3,8 ГБ | v2 | 782 |
+| `labeled_dataset_full_pt1GeV.root` | 6 756 522 / 5 774 705 событий | 4 000 916 429 Б (~3,73 ГиБ) | v2 | 782 |
 | `labeled_dataset_4m.root` | 89 995 234 | 18,3 ГБ | v1 | 0 |
 | `labeled_dataset_4m_gt1GeV.root` | — | 3,4 ГБ | v1 | 0 |
 | `testminbias_fullmc.root` | 90 380 | 19 МБ | v1 | 0 |
+
+`labeled_dataset_full_pt1GeV.root`: sha256 `d1731384…`, `metadata` — 32 ключа,
+`param.energy_threshold=NA` (энергофильтр выключен).
 
 Последний прогон масс-фильтра — 01.12.2026 на pt1-датасете
 (`GlobalFilterResults/InvMassFilterFullPt1`): при dM = 30 МэВ отклонение фона
@@ -107,8 +126,9 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
    вырождается; в отчёте предложена таблица rejection@dM.
 4. `labeled_dataset_4m*.root` нужно переразметить v2, иначе масс-фильтру там
    не с чем считать сигнал.
-5. Генератора `metadata` (AddMetadata) в репозитории нет — дерево готовилось
-   отдельным шагом на AFS.
+5. ~~Генератора `metadata` (AddMetadata) в репозитории нет — дерево готовилось
+   отдельным шагом на AFS.~~ **Закрыто:** `AddMetadata.C` добавлен, операционный
+   слой — в `ops/`.
 
 ## Проверка состояния
 
@@ -121,6 +141,12 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 Если папка скопирована на другую машину без `spdroot`, проверка макросов всё
 равно работает, а блоки данных и результатов честно сообщают, что `spdroot`
 не найден; путь к нему в этом случае задаётся переменной `SPDPROOT`.
+
+## Операционный слой (Slurm)
+
+Раннеры полного прогона (raw → label → merge+metadata → валидация), генератор
+манифеста и заметки по окружению/EOS/Kerberos (ccache, `--array=1-1`, ARG_MAX,
+AddMetadata на локальном диске) — см. `ops/README.md`.
 
 ## Репозиторий
 
