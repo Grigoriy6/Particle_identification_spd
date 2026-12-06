@@ -1,0 +1,141 @@
+# photon_iden_ecal_pipeline — конвейер π⁰/γ по ECAL-кластерам
+
+Скрипты одного анализа в одной папке: от RECO DST до массового вето, статистики
+MC-деревьев и HTML-вьюера. Папка — самостоятельный git-репозиторий; данные и
+результаты остаются в `spdroot` и здесь не хранятся.
+
+```
+RECO DST (spdsim: MCEvent., MCParticles, EcalMCHits, RCEcalClusters, ...)
+   │  Reco2RawDatasetFullMCTree.C
+   ▼
+RawDataset.root      clusters / cells / mcparts (полная MC-цепочка, file_id)
+   │  LabelFilterRawDataset.C          правила v2, метки 0…6
+   ▼
+MarkedDataset.root   clusters(+label) / cells / mcparts / metadata
+   ├── InvariantMassFilter.C        ROC и спектры парных масс
+   ├── ClusterTreeStatistics.C      канонические типы деревьев
+   └── TreeStatisticsViewer.C       HTML-вьюер деревьев (стриминговый)
+```
+
+## Файлы
+
+| файл | шаг | что делает | пишет |
+|---|---|---|---|
+| `Reco2RawDatasetFullMCTree.C` | 1 | RECO DST → плоские деревья `clusters`/`cells`/`mcparts`; `mcparts` — полная правда: вкладчики `fData` + поднятые по `MCParticles` предки | `*.root` |
+| `LabelFilterRawDataset.C` | 2 | правила **v2**: классы 0…6, опциональные E/pT-отсечки, `file_id` | `*Label*.root` |
+| `InvariantMassFilter.C` | 3a | все пары кластеров в событии, `m=√(2E₁E₂(1−cosθ))`, скан окна `dM` вокруг m(π⁰)/m(η), 3 ROC | png/root/csv |
+| `ClusterTreeStatistics.C` | 3b | изоморфно-инвариантные ключи деревьев (pdg / states / deposit), полные таблицы | root/csv + консоль |
+| `TreeStatisticsViewer.C` | 3c | агрегированные деревья в self-contained HTML; merge-join по `(file_id,run,event,cluster)` — тянет 19 ГБ | html/csv |
+
+Сигнатуры (по умолчанию):
+
+```cpp
+Reco2RawDatasetFullMCTree(inFile, outFile, maxEvents=-1, append=kFALSE, debug=kFALSE)
+LabelFilterRawDataset(inFile, outFile, maxEvents=-1, debug=kTRUE,
+                      useEnergyFilter=kFALSE, minEnergy=1.0,
+                      usePtFilter=kFALSE, minPt=1.0, fileId=-1)
+InvariantMassFilter(inFile, outDir, maxEvents=-1, nSteps=300, dMmax=0.30)
+ClusterTreeStatistics(inFile, outDir, maxEvents=-1, dumpLimit=-1, topN=-1)
+TreeStatisticsViewer(inFile, outHtml, ptMin=0, enMin=0, enMax=1e30,
+                     maxClusters=-1, maxTreesPerClass=0, enDatasetMin=0)
+```
+
+## Запуск (в контейнере SPDRoot)
+
+```bash
+cd ~/spdroot/docker && ./do.run bash
+# внутри:
+cd /var/src/macro
+```
+
+Примеры (cwd = `macro/`, папка скриптов — `spdroot_mephi/photon_iden_ecal_pipeline/`):
+
+```bash
+# 1. сырой датасет из RECO DST (выходная папка должна существовать)
+root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/Reco2RawDatasetFullMCTree.C("rucio/<reco>.root","spdroot_mephi/dataset_raw_hits_data/minbias_raw_detailed/out.root")'
+
+# 2. разметка (здесь — с pT > 1 ГэВ, как у labeled_dataset_full_pt1GeV.root)
+root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/LabelFilterRawDataset.C("inRaw.root","outMarked.root",-1,kFALSE,kFALSE,1.0,kTRUE,1.0)'
+
+# 3a. массовое вето — только скомпилированным (38 с на 6,76 млн кластеров)
+root -l -b -q -e '.L spdroot_mephi/photon_iden_ecal_pipeline/InvariantMassFilter.C+' \
+  -e 'InvariantMassFilter("marked.root","spdroot_mephi/GlobalFilterResults/InvMassFilterFullPt1",-1,100,0.30)'
+
+# 3b/3c.
+root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/ClusterTreeStatistics.C("marked.root","spdroot_mephi/GlobalFilterResults/TreeStatistics")'
+root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("marked.root","spdroot_mephi/GlobalFilterResults/TreeViewer/tree_viewer.html")'
+```
+
+`fileId` — номер файла в merged-наборе (порядок строк манифеста); для
+одиночного входного файла можно `-1`. Без `file_id` ключ события вырождается
+в `(run_id,event_id)`, и в merged-датасете пары строятся между чужими событиями.
+
+## Версии и происхождение
+
+- `LabelFilterRawDataset.C` здесь — **v2**: md5 `4e455305e851c5b8950db5082e6cc00e`,
+  именно им размечен `labeled_dataset_full_pt1GeV.root` (совпадает с
+  `producer.macro_md5` в его `metadata`).
+- В `spdroot` рядом (`macro/spdroot_mephi/LabelFilterRawDataset.C`) лежит **v1**:
+  md5 `7263b35a7dd9f8f095d0d4937f9507fd`, ею размечены `labeled_dataset_4m*.root`
+  (27.11) — там класса 5 (сигнал масс-фильтра) нет вообще.
+- Остальные четыре файла — копии файлов из `macro/spdroot_mephi/`; хеши, размеры,
+  даты и происхождение — в `MANIFEST.tsv`.
+
+## Состояние на 06.12.2026
+
+Данные (в `spdroot/macro/spdroot_mephi/`, в этот репозиторий не входят):
+
+| файл | кластеров | размер | правила | класс 5 |
+|---|---|---|---|---|
+| `labeled_dataset_full_pt1GeV.root` | 6 756 522 / 5 774 705 событий | 3,8 ГБ | v2 | 782 |
+| `labeled_dataset_4m.root` | 89 995 234 | 18,3 ГБ | v1 | 0 |
+| `labeled_dataset_4m_gt1GeV.root` | — | 3,4 ГБ | v1 | 0 |
+| `testminbias_fullmc.root` | 90 380 | 19 МБ | v1 | 0 |
+
+Последний прогон масс-фильтра — 01.12.2026 на pt1-датасете
+(`GlobalFilterResults/InvMassFilterFullPt1`): при dM = 30 МэВ отклонение фона
+0,20 % (все классы) / 0,04 % (π⁰) / 0,74 % (η) при ε(сигнал) = 1,000. Вывод —
+на pT > 1 ГэВ (1,17 кластера на событие, 84,9 % событий с одним кластером)
+двухкластерное массовое вето не работает. Отчёт: `spdroot_mephi/reports/full_pt1_classes/`.
+
+Открытые места:
+
+1. v2-макрос живёт здесь и в `labelupd/`, а в `spdroot` — v1; версия в git
+   `spdroot` не зафиксирована.
+2. `InvariantMassFilter.C` не пишет `metadata`/provenance, хотя у датасетов он есть.
+3. AUC в фильтре определён как площадь rejection-vs-efficiency и при ε ≈ 1
+   вырождается; в отчёте предложена таблица rejection@dM.
+4. `labeled_dataset_4m*.root` нужно переразметить v2, иначе масс-фильтру там
+   не с чем считать сигнал.
+5. Генератора `metadata` (AddMetadata) в репозитории нет — дерево готовилось
+   отдельным шагом на AFS.
+
+## Проверка состояния
+
+```bash
+./check_state.sh            # хеши копий, расхождение с исходниками, данные, результаты
+./check_state.sh --update   # перезаписать MANIFEST.tsv после правки скриптов
+```
+
+`spdroot` ищется так: `$SPDPROOT`, иначе вверх по дереву от папки репозитория,
+иначе `/root/spdroot` или `~/spdroot`. Если папка скопирована на другую машину
+без `spdroot`, проверка макросов всё равно работает, а блоки данных и
+результатов честно сообщают, что `spdroot` не найден.
+
+## Репозиторий
+
+Это отдельный git-репозиторий, вложенный в `spdroot` (который его не отслеживает).
+Данные, результаты, `*.root` и картинки в него не попадают — см. `.gitignore`.
+
+```bash
+git log --oneline
+git status
+```
+
+Подключение удалённого репозитория (когда будет URL):
+
+```bash
+git remote add origin git@github.com:<user>/photon_iden_ecal_pipeline.git
+git branch -M main
+git push -u origin main
+```
