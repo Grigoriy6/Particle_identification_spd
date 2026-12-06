@@ -17,10 +17,7 @@ FILES="Reco2RawDatasetFullMCTree.C LabelFilterRawDataset.C AddMetadata.C Invaria
 
 # откуда взят каждый файл, путь относительно корня spdroot
 origin_of() {
-    case "$1" in
-        LabelFilterRawDataset.C) echo "macro/spdroot_mephi/labelupd/LabelFilterRawDataset.C" ;;
-        *)                       echo "macro/spdroot_mephi/$1" ;;
-    esac
+    echo "macro/spdroot_mephi/$1"
 }
 
 find_spdroot() {

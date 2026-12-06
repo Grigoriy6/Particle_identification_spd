@@ -87,9 +87,9 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 - `LabelFilterRawDataset.C` здесь — **v2**: md5 `4e455305e851c5b8950db5082e6cc00e`,
   именно им размечен `labeled_dataset_full_pt1GeV.root` (совпадает с
   `producer.macro_md5` в его `metadata`).
-- В `spdroot` рядом (`macro/spdroot_mephi/LabelFilterRawDataset.C`) лежит **v1**:
-  md5 `7263b35a7dd9f8f095d0d4937f9507fd`, ею размечены `labeled_dataset_4m*.root`
-  (27.11) — там класса 5 (сигнал масс-фильтра) нет вообще.
+- Локальная копия в `spdroot/macro/spdroot_mephi/` теперь тоже **v2** (та же
+  md5). Историческая **v1** (`7263b35a…`, ею размечены `labeled_dataset_4m*.root`
+  — там класса 5 нет) в рабочей копии не сохранилась.
 - `Reco2RawDatasetFullMCTree.C` — версия с `file_id` и `f2r_useAllCycles`
   (ею сделан raw для 9899); дефолты путей приведены к стилю репозитория
   (относительные `rucio/...`). `AddMetadata.C` — отдельный шаг вшивания
@@ -119,8 +119,8 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 
 Открытые места:
 
-1. v2-макрос живёт здесь и в `labelupd/`, а в `spdroot` — v1; версия в git
-   `spdroot` не зафиксирована.
+1. v2-макрос лежит здесь и в `spdroot/macro/spdroot_mephi/`; историческая копия
+   v1 и папка `labelupd/` удалены, версия в git `spdroot` не зафиксирована.
 2. `InvariantMassFilter.C` не пишет `metadata`/provenance, хотя у датасетов он есть.
 3. AUC в фильтре определён как площадь rejection-vs-efficiency и при ε ≈ 1
    вырождается; в отчёте предложена таблица rejection@dM.
