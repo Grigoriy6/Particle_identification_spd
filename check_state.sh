@@ -5,9 +5,9 @@
 #                                 наличие и свежесть данных и результатов
 #   ./check_state.sh --update   — перезаписать MANIFEST.tsv текущими хешами
 #
-# Расположение spdroot: $SPDPROOT, иначе поиск вверх каталога macro/spdroot_mephi,
-# иначе /root/spdroot или ~/spdroot. Если spdroot не найден, блоки данных и
-# результатов помечаются как недоступные, проверка самих макросов работает.
+# Расположение spdroot: $SPDPROOT, иначе поиск вверх каталога macro/spdroot_mephi.
+# Если spdroot не найден, блоки данных и результатов помечаются как недоступные,
+# проверка самих макросов работает.
 set -u
 
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -31,9 +31,6 @@ find_spdroot() {
     while [ "$d" != "/" ]; do
         if [ -d "$d/macro/spdroot_mephi" ]; then (cd "$d" && pwd); return 0; fi
         d=$(dirname "$d")
-    done
-    for c in /root/spdroot "$HOME/spdroot"; do
-        if [ -d "$c/macro/spdroot_mephi" ]; then (cd "$c" && pwd); return 0; fi
     done
     return 1
 }
