@@ -1,7 +1,9 @@
-# photon_iden_ecal_pipeline — конвейер π⁰/γ по ECAL-кластерам
+# Particle_identification_spd — идентификация частиц в электромагнитном калориметре SPD
 
-Скрипты одного анализа в одной папке: от RECO DST до массового вето, статистики
-MC-деревьев и HTML-вьюера. Папка — самостоятельный git-репозиторий; данные и
+Конвейер идентификации частиц по ECAL-кластерам: от RECO DST до многоклассовой
+разметки (v3, классы 0…8), статистики MC-деревьев, инвариантно-массовых проверок,
+HTML-вьюера и BDT-классификатора. Разделение π⁰/γ и массовое вето — частные
+инструменты внутри общей задачи. Папка — самостоятельный git-репозиторий; данные и
 результаты остаются в `spdroot` и здесь не хранятся.
 
 ```
@@ -61,22 +63,22 @@ cd ~/spdroot/docker && ./do.run bash
 cd /var/src/macro
 ```
 
-Примеры (cwd = `macro/`, папка скриптов — `spdroot_mephi/photon_iden_ecal_pipeline/`):
+Примеры (cwd = `macro/`, папка скриптов — `spdroot_mephi/Particle_identification_spd/`):
 
 ```bash
 # 1. сырой датасет из RECO DST (выходная папка должна существовать)
-root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/Reco2RawDatasetFullMCTree.C("rucio/<reco>.root","spdroot_mephi/dataset_raw_hits_data/minbias_raw_detailed/out.root")'
+root -l -b -q 'spdroot_mephi/Particle_identification_spd/Reco2RawDatasetFullMCTree.C("rucio/<reco>.root","spdroot_mephi/dataset_raw_hits_data/minbias_raw_detailed/out.root")'
 
 # 2. разметка (здесь — с pT > 1 ГэВ, как у labeled_dataset_full_pt1GeV.root)
-root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/LabelFilterRawDataset.C("inRaw.root","outMarked.root",-1,kFALSE,kFALSE,1.0,kTRUE,1.0)'
+root -l -b -q 'spdroot_mephi/Particle_identification_spd/LabelFilterRawDataset.C("inRaw.root","outMarked.root",-1,kFALSE,kFALSE,1.0,kTRUE,1.0)'
 
 # 3a. массовое вето — только скомпилированным (38 с на 6,76 млн кластеров)
-root -l -b -q -e '.L spdroot_mephi/photon_iden_ecal_pipeline/InvariantMassFilter.C+' \
+root -l -b -q -e '.L spdroot_mephi/Particle_identification_spd/InvariantMassFilter.C+' \
   -e 'InvariantMassFilter("marked.root","spdroot_mephi/GlobalFilterResults/InvMassFilterFullPt1",-1,100,0.30)'
 
 # 3b/3c.
-root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/ClusterTreeStatistics.C("marked.root","spdroot_mephi/GlobalFilterResults/TreeStatistics")'
-root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("marked.root","spdroot_mephi/GlobalFilterResults/TreeViewer/tree_viewer.html")'
+root -l -b -q 'spdroot_mephi/Particle_identification_spd/ClusterTreeStatistics.C("marked.root","spdroot_mephi/GlobalFilterResults/TreeStatistics")'
+root -l -b -q 'spdroot_mephi/Particle_identification_spd/TreeStatisticsViewer.C("marked.root","spdroot_mephi/GlobalFilterResults/TreeViewer/tree_viewer.html")'
 ```
 
 `fileId` — номер файла в merged-наборе (порядок строк манифеста); для

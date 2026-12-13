@@ -1,7 +1,8 @@
-# bdt_prod — BDT-этап анализа ECAL
+# bdt_prod — BDT-этап идентификации частиц по ECAL
 
-Документация к трём макросам, которые делают бинарную BDT-модель для
-разделения слитых и неслитых ECAL-кластеров:
+Документация к трём макросам, которые строят бинарный BDT-классификатор по
+признакам ECAL-кластеров. «Слитые/неслитые кластеры» — пример задачи; тот же
+пайплайн применим к различению любых типов частиц (сигнал/фон задаются классами):
 
 ```
 labeled dataset (clusters + cells + metadata)
@@ -287,8 +288,8 @@ root -n -l -b -q 'bdt_prod/BDTTrainBinary.C+("dataset=bdt_prod/data/features.roo
 
 ### Из `spdroot`
 
-Если репозиторий склонирован в `spdroot/macro/spdroot_mephi/photon_iden_ecal_pipeline`,
-путь к макросам — `spdroot_mephi/photon_iden_ecal_pipeline/bdt_prod/...`.
+Если репозиторий склонирован в `spdroot/macro/spdroot_mephi/Particle_identification_spd`,
+путь к макросам — `spdroot_mephi/Particle_identification_spd/bdt_prod/...`.
 Если `bdt_prod` лежит отдельно в `spdroot/macro/spdroot_mephi/bdt_prod`, работают
 пути `spdroot_mephi/bdt_prod/...`, и дефолты `outdir`/`workdir` менять не нужно.
 

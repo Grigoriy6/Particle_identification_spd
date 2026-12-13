@@ -37,7 +37,8 @@ void ValidateFinal(const char* path,
                    Long64_t    expEvents       = 39596000,
                    const char* expManifestSha  = "a9f2675c2736c8fbb170fa4738362b15e913135f91296ce821c22f274652ed23",
                    const char* expMacroMd5     = "bf3fe7828a89a17476f9e8e3ea70d185",
-                   double      expMinPt        = 1.0)
+                   double      expMinPt        = 1.0,
+                   bool        expAllFiles     = true)
 {
     int fails = 0;
     auto chk = [&](bool ok, const char* what) {
@@ -60,8 +61,10 @@ void ValidateFinal(const char* path,
     printf("entries: clusters=%lld cells=%lld mcparts=%lld\n", nC, nE, nM);
 
     chk(c->GetBranch("label") && c->GetBranch("label_name"), "clusters has label/label_name");
-    chk(c->GetMinimum("file_id") == 1.0 && c->GetMaximum("file_id") == (double)expFiles,
-        "file_id min/max == 1..expFiles");
+    bool fidInRange = c->GetMinimum("file_id") >= 1.0 && c->GetMaximum("file_id") <= (double)expFiles;
+    bool fidFull    = c->GetMinimum("file_id") == 1.0 && c->GetMaximum("file_id") == (double)expFiles;
+    chk(fidInRange && (!expAllFiles || fidFull),
+        expAllFiles ? "file_id min/max == 1..expFiles" : "file_id within 1..expFiles");
 
     // one pass: file_id coverage, key uniqueness, file_id non-decreasing
     std::unordered_set<uint64_t> cset;
@@ -83,7 +86,9 @@ void ValidateFinal(const char* path,
     }
     printf("distinct_file_ids=%zu duplicates=%lld file_id_order_violations=%lld\n",
            fids.size(), dup, orderbad);
-    chk(fids.size() == (size_t)expFiles, "all expFiles file_ids present");
+    chk(expAllFiles ? (fids.size() == (size_t)expFiles)
+                    : (fids.size() > 0 && fids.size() <= (size_t)expFiles),
+        expAllFiles ? "all expFiles file_ids present" : "file_ids non-empty subset of 1..expFiles");
     chk(dup == 0, "cluster keys unique");
     chk(orderbad == 0, "clusters ordered by non-decreasing file_id");
 

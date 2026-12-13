@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Состояние конвейера photon_iden_ecal_pipeline.
+# Состояние конвейера Particle_identification_spd.
 #
 #   ./check_state.sh            — отчёт: копии макросов, расхождение с исходниками,
 #                                 наличие и свежесть данных и результатов
@@ -55,7 +55,7 @@ MACRO_DIR="${SPDPROOT:+$SPDPROOT/macro/spdroot_mephi}"
 
 hr() { printf '%s\n' "------------------------------------------------------------"; }
 
-echo "photon_iden_ecal_pipeline: $DIR"
+echo "Particle_identification_spd: $DIR"
 if [ -n "$SPDPROOT" ]; then
     echo "spdroot:                   $SPDPROOT"
 else

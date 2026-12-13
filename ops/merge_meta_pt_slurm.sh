@@ -19,8 +19,19 @@ if ! klist -s 2>/dev/null; then
 fi
 echo "KRB5CCNAME=${KRB5CCNAME:-unset}"; klist 2>&1 | sed -n '1,3p'
 
-SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# Repo root: explicit SCRIPTS (recommended at sbatch) > submit dir > script location
+if [ -z "${SCRIPTS:-}" ] && [ -n "${SLURM_SUBMIT_DIR:-}" ] \
+   && [ -f "$SLURM_SUBMIT_DIR/AddMetadata.C" ]; then
+    SCRIPTS="$SLURM_SUBMIT_DIR"
+fi
+if [ -z "${SCRIPTS:-}" ]; then
+    SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)
+fi
+for f in AddMetadata.C LabelFilterRawDataset.C; do
+    [ -f "$SCRIPTS/$f" ] || { echo "BAD_SCRIPTS=${SCRIPTS:-unset} missing $f"; exit 3; }
+done
 MAN=${MAN:-$SCRIPTS/full_all_manifest.tsv}
+[ -r "$MAN" ] || { echo "BAD_MAN=$MAN"; exit 3; }
 LABREM=${LABREM:-/eos/spd/scratch/users/${USER}/spdout/labeled_full_pt1gev}
 RAWREM=${RAWREM:-/eos/spd/scratch/users/${USER}/spdout/full_all}
 LOGDIR=${LOGDIR:-/eos/user/${USER}/spdout/labeled_full_pt1gev/logs}
@@ -34,11 +45,16 @@ ENERGY=${ENERGY:--1}
 MNT="/tmp/eosspd_mergept_${SLURM_JOB_ID}"
 WORK="${TMPDIR:-/tmp/$USER}/spd_mergept_${SLURM_JOB_ID}"
 
-mkdir -p "$WORK" 2>/dev/null || true
+mkdir -p "$WORK" "$LOGDIR" 2>/dev/null || { echo "MKDIR_FAIL WORK=$WORK LOGDIR=$LOGDIR"; exit 3; }
 LOG_EOS="$LOGDIR/mergept_${SLURM_JOB_ID}.log"
 LOG="$WORK/mergept.log"
-: > "$LOG"
+: > "$LOG" || { echo "LOG_FAIL $LOG"; exit 3; }
 exec >> "$LOG" 2>&1
+copy_logs() {
+    mkdir -p "$LOGDIR" 2>/dev/null || true
+    [ -n "${LOG_EOS:-}" ] && cp -f "${LOG:-}" "$LOG_EOS" 2>/dev/null || true
+}
+trap copy_logs EXIT
 
 echo "=== mergept start $(date) job=${SLURM_JOB_ID} host=$(hostname) ==="
 mkdir -p "$MNT" "$WORK"
@@ -63,7 +79,7 @@ if [ "$missing" -ne 0 ]; then echo "ERROR: missing labeled outputs; run retry fi
 
 # clusters_in = sum of raw clusters read (col3) over Stage2 OK status files;
 # events = sum of Stage1 events_processed (col4) over sources files.
-STLAB=/eos/user/${USER}/spdout/labeled_full_pt1gev/logs
+STLAB=${STLAB:-$LOGDIR}
 STRAW=/eos/user/${USER}/spdout/full_all/logs
 clusters_in=$(awk -F'\t' '$2=="OK"{s+=$3} END{print s+0}' "$STLAB"/status_*.tsv 2>/dev/null)
 events=$(awk -F'\t' '$4>=0{s+=$4} END{print s+0}' "$STRAW"/sources_*.tsv 2>/dev/null)

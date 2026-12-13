@@ -6,7 +6,7 @@ pitfalls. User-facing overview is `README.md`; Slurm details are in `ops/README.
 
 ## What this repo is
 
-Single git repo for the π⁰/γ ECAL pipeline and the BDT stage. Canonical sources for:
+Single git repo for the ECAL pipeline and the BDT stage. Canonical sources for:
 
 - `Reco2RawDatasetFullMCTree.C` — RECO DST → `clusters/cells/mcparts` (+`file_id`)
 - `LabelFilterRawDataset.C` — current v3 labelling (classes 0…8), optional E/pT cuts;

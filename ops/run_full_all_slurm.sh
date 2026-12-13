@@ -20,8 +20,19 @@ if ! klist -s 2>/dev/null; then
 fi
 echo "KRB5CCNAME=${KRB5CCNAME:-unset}"; klist 2>&1 | sed -n '1,3p'
 
-SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# Repo root: explicit SCRIPTS (recommended at sbatch) > submit dir > script location
+if [ -z "${SCRIPTS:-}" ] && [ -n "${SLURM_SUBMIT_DIR:-}" ] \
+   && [ -f "$SLURM_SUBMIT_DIR/Reco2RawDatasetFullMCTree.C" ]; then
+    SCRIPTS="$SLURM_SUBMIT_DIR"
+fi
+if [ -z "${SCRIPTS:-}" ]; then
+    SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)
+fi
+for f in Reco2RawDatasetFullMCTree.C rootlogon.C; do
+    [ -f "$SCRIPTS/$f" ] || { echo "BAD_SCRIPTS=${SCRIPTS:-unset} missing $f"; exit 3; }
+done
 MAN=${MAN:-$SCRIPTS/full_all_manifest.tsv}
+[ -r "$MAN" ] || { echo "BAD_MAN=$MAN"; exit 3; }
 IMG=/cvmfs/spd.jinr.ru/images/spdroot-4.3.3
 CHUNK=${CHUNK:-50}
 OUTREM=${OUTREM:-/eos/spd/scratch/users/${USER}/spdout/full_all}
@@ -32,15 +43,23 @@ WORK="${TMPDIR:-/tmp/$USER}/spd_rawall_${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}"
 START=$(( (SLURM_ARRAY_TASK_ID - 1) * CHUNK + 1 ))
 END=$(( START + CHUNK - 1 ))
 
-mkdir -p "$WORK" 2>/dev/null || true
+mkdir -p "$WORK" "$LOGDIR" 2>/dev/null || { echo "MKDIR_FAIL WORK=$WORK LOGDIR=$LOGDIR"; exit 3; }
 LOG_EOS="$LOGDIR/rawall_${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}.log"
 STATUS_EOS="$LOGDIR/status_${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}.tsv"
 SRC_EOS="$LOGDIR/sources_${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}.tsv"
 LOG="$WORK/rawall.log"
 STATUS="$WORK/status.tsv"
 SRC="$WORK/sources.tsv"
-: > "$LOG"; : > "$STATUS"; : > "$SRC"
+: > "$LOG" || { echo "LOG_FAIL $LOG"; exit 3; }
+: > "$STATUS"; : > "$SRC"
 exec >> "$LOG" 2>&1
+copy_logs() {
+    mkdir -p "$LOGDIR" 2>/dev/null || true
+    [ -n "${LOG_EOS:-}" ] && cp -f "${LOG:-}" "$LOG_EOS" 2>/dev/null || true
+    [ -n "${STATUS_EOS:-}" ] && [ -f "${STATUS:-}" ] && cp -f "$STATUS" "$STATUS_EOS" 2>/dev/null || true
+    [ -n "${SRC_EOS:-}" ] && [ -f "${SRC:-}" ] && cp -f "$SRC" "$SRC_EOS" 2>/dev/null || true
+}
+trap copy_logs EXIT
 
 echo "=== rawall start $(date) job=${SLURM_JOB_ID} task=${SLURM_ARRAY_TASK_ID} host=$(hostname) ==="
 echo "lines=${START}-${END} chunk=${CHUNK}"

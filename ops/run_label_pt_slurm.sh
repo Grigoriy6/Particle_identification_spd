@@ -20,10 +20,19 @@ if ! klist -s 2>/dev/null; then
 fi
 echo "KRB5CCNAME=${KRB5CCNAME:-unset}"; klist 2>&1 | sed -n '1,3p'
 
-SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# Repo root: explicit SCRIPTS (recommended at sbatch) > submit dir > script location
+if [ -z "${SCRIPTS:-}" ] && [ -n "${SLURM_SUBMIT_DIR:-}" ] \
+   && [ -f "$SLURM_SUBMIT_DIR/LabelFilterRawDataset.C" ]; then
+    SCRIPTS="$SLURM_SUBMIT_DIR"
+fi
+if [ -z "${SCRIPTS:-}" ]; then
+    SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)
+fi
+[ -f "$SCRIPTS/LabelFilterRawDataset.C" ] || { echo "BAD_SCRIPTS=${SCRIPTS:-unset}"; exit 3; }
 MACRO=$SCRIPTS/LabelFilterRawDataset.C
 IMG=/cvmfs/spd.jinr.ru/images/spdroot-4.3.3
 MAN=${MAN:-$SCRIPTS/full_all_manifest.tsv}
+[ -r "$MAN" ] || { echo "BAD_MAN=$MAN"; exit 3; }
 CHUNK=${CHUNK:-50}
 RAWREM=${RAWREM:-/eos/spd/scratch/users/${USER}/spdout/full_all}
 LABREM=${LABREM:-/eos/spd/scratch/users/${USER}/spdout/labeled_full_pt1gev}
@@ -35,13 +44,20 @@ WORK="${TMPDIR:-/tmp/$USER}/spd_labpt_${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}"
 START=$(( (SLURM_ARRAY_TASK_ID - 1) * CHUNK + 1 ))
 END=$(( START + CHUNK - 1 ))
 
-mkdir -p "$WORK" 2>/dev/null || true
+mkdir -p "$WORK" "$LOGDIR" 2>/dev/null || { echo "MKDIR_FAIL WORK=$WORK LOGDIR=$LOGDIR"; exit 3; }
 LOG_EOS="$LOGDIR/labpt_${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}.log"
 STATUS_EOS="$LOGDIR/status_${SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID}.tsv"
 LOG="$WORK/labpt.log"
 STATUS="$WORK/status.tsv"
-: > "$LOG"; : > "$STATUS"
+: > "$LOG" || { echo "LOG_FAIL $LOG"; exit 3; }
+: > "$STATUS"
 exec >> "$LOG" 2>&1
+copy_logs() {
+    mkdir -p "$LOGDIR" 2>/dev/null || true
+    [ -n "${LOG_EOS:-}" ] && cp -f "${LOG:-}" "$LOG_EOS" 2>/dev/null || true
+    [ -n "${STATUS_EOS:-}" ] && [ -f "${STATUS:-}" ] && cp -f "$STATUS" "$STATUS_EOS" 2>/dev/null || true
+}
+trap copy_logs EXIT
 
 echo "=== labpt start $(date) job=${SLURM_JOB_ID} task=${SLURM_ARRAY_TASK_ID} host=$(hostname) ==="
 echo "lines=${START}-${END} chunk=${CHUNK} minPt=${MINPT}"
