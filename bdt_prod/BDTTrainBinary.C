@@ -44,6 +44,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <chrono>
 
 // ------------------------------------------------------------------- helpers
 
@@ -469,6 +470,24 @@ static bool BdtBuildWorkTree(const BDTConfig& cfg,
         if (!bufs[v].bind(t)) { err = "unsupported branch type for variable " + vars[v]; return false; }
         tw->Branch(vars[v].c_str(), &outv[v], Form("%s/F", vars[v].c_str()));
     }
+
+    // kinematics spectators (for efficiency-vs-pt/eta plots of the best model);
+    // skipped when the same name is already a training variable
+    auto isVar = [&](const std::string& nm) {
+        for (size_t v = 0; v < vars.size(); ++v) if (vars[v] == nm) return true;
+        return false;
+    };
+    Float_t sp_eta = 0.0f, sp_phi = 0.0f, sp_pt = 0.0f;
+    Int_t   sp_nc = 0;
+    const bool spEta = !isVar("eta")       && t->GetBranch("eta")       != nullptr;
+    const bool spPhi = !isVar("phi")       && t->GetBranch("phi")       != nullptr;
+    const bool spPt  = !isVar("clusterPt") && t->GetBranch("clusterPt") != nullptr;
+    const bool spNc  = !isVar("n_cells")   && t->GetBranch("n_cells")   != nullptr;
+    if (spEta) { tw->Branch("eta",       &sp_eta, "eta/F");       t->SetBranchAddress("eta", &sp_eta); }
+    if (spPhi) { tw->Branch("phi",       &sp_phi, "phi/F");       t->SetBranchAddress("phi", &sp_phi); }
+    if (spPt)  { tw->Branch("clusterPt", &sp_pt,  "clusterPt/F"); t->SetBranchAddress("clusterPt", &sp_pt); }
+    if (spNc)  { tw->Branch("n_cells",   &sp_nc,  "n_cells/I");   t->SetBranchAddress("n_cells", &sp_nc); }
+
     Int_t   o_label = 0, o_fold = 0, o_class = 0;
     Float_t o_w = 1.0f;
     tw->Branch("bdtLabel", &o_label, "bdtLabel/I");
@@ -695,6 +714,20 @@ static bool BdtRunFold(const BDTConfig& cfg, const std::string& workFile,
 
     Float_t wgt = 1.0f;
     Int_t   lbl = 0, cls = 0, fid = 0;
+    Float_t sp_eta = 0.0f, sp_phi = 0.0f, sp_pt = 0.0f;
+    Int_t   sp_nc = 0;
+    auto isVar2 = [&](const std::string& nm) {
+        for (size_t v = 0; v < vars.size(); ++v) if (vars[v] == nm) return true;
+        return false;
+    };
+    const bool hasEta = !isVar2("eta")       && tw->GetBranch("eta")       != nullptr;
+    const bool hasPhi = !isVar2("phi")       && tw->GetBranch("phi")       != nullptr;
+    const bool hasPt  = !isVar2("clusterPt") && tw->GetBranch("clusterPt") != nullptr;
+    const bool hasNc  = !isVar2("n_cells")   && tw->GetBranch("n_cells")   != nullptr;
+    if (hasEta) tw->SetBranchAddress("eta", &sp_eta);
+    if (hasPhi) tw->SetBranchAddress("phi", &sp_phi);
+    if (hasPt)  tw->SetBranchAddress("clusterPt", &sp_pt);
+    if (hasNc)  tw->SetBranchAddress("n_cells", &sp_nc);
     tw->SetBranchAddress("bdtWeight", &wgt);
     tw->SetBranchAddress("bdtLabel", &lbl);
     tw->SetBranchAddress("classId", &cls);
@@ -703,6 +736,8 @@ static bool BdtRunFold(const BDTConfig& cfg, const std::string& workFile,
 
     std::vector<double> score, weight;
     std::vector<int>    isSig, classId;
+    std::vector<double> etaV, phiV, ptV;
+    std::vector<int>    ncV;
     const Long64_t nAll = tw->GetEntries();
     for (Long64_t i = 0; i < nAll; ++i) {
         tw->GetEntry(i);
@@ -711,6 +746,8 @@ static bool BdtRunFold(const BDTConfig& cfg, const std::string& workFile,
         weight.push_back(wgt);
         isSig.push_back(lbl);
         classId.push_back(cls);
+        etaV.push_back(sp_eta); phiV.push_back(sp_phi);
+        ptV.push_back(sp_pt);   ncV.push_back(sp_nc);
     }
     delete reader;
 
@@ -780,14 +817,19 @@ static bool BdtRunFold(const BDTConfig& cfg, const std::string& workFile,
     {
         TFile* fs = new TFile(Form("%s/scores.root", foldDir.c_str()), "RECREATE");
         TTree* ts = new TTree("scores", "test-set scores");
-        Double_t s_score = 0, s_w = 0;
-        Int_t s_lbl = 0, s_cls = 0;
+        Double_t s_score = 0, s_w = 0, s_eta = 0, s_phi = 0, s_pt = 0;
+        Int_t s_lbl = 0, s_cls = 0, s_nc = 0;
         ts->Branch("score", &s_score, "score/D");
         ts->Branch("weight", &s_w, "weight/D");
         ts->Branch("label", &s_lbl, "label/I");
         ts->Branch("classId", &s_cls, "classId/I");
+        if (hasEta) ts->Branch("eta", &s_eta, "eta/D");
+        if (hasPhi) ts->Branch("phi", &s_phi, "phi/D");
+        if (hasPt)  ts->Branch("clusterPt", &s_pt, "clusterPt/D");
+        if (hasNc)  ts->Branch("n_cells", &s_nc, "n_cells/I");
         for (size_t i = 0; i < score.size(); ++i) {
             s_score = score[i]; s_w = weight[i]; s_lbl = isSig[i]; s_cls = classId[i];
+            s_eta = etaV[i]; s_phi = phiV[i]; s_pt = ptV[i]; s_nc = ncV[i];
             ts->Fill();
         }
         fs->cd();
@@ -877,6 +919,7 @@ int BDTTrain(const BDTConfig& cfgIn, BDTResult* out)
     BDTResult local;
     BDTResult* res = out ? out : &local;
     *res = BDTResult();
+    const std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
 
     if (cfg.dataset.empty()) {
         res->err = "dataset is required (dataset=/path/to/features.root)";
@@ -949,6 +992,8 @@ int BDTTrain(const BDTConfig& cfgIn, BDTResult* out)
         }
         res->foldAuc.push_back(fm[k].auc);
     }
+    const double wallS = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - tStart).count();
 
     // ---- aggregate ---------------------------------------------------------
     double sum = 0.0;
@@ -986,6 +1031,7 @@ int BDTTrain(const BDTConfig& cfgIn, BDTResult* out)
         js << "],\n";
         js << "  \"n_signal\": " << nSig << ",\n";
         js << "  \"n_background\": " << nBkg << ",\n";
+        js << "  \"wall_s\": " << std::setprecision(6) << wallS << ",\n";
         js << "  \"auc\": " << std::setprecision(10) << res->auc << ",\n";
         js << "  \"auc_err\": " << res->aucErr << ",\n";
         js << "  \"auc_unweighted\": " << res->aucUnweighted << ",\n";

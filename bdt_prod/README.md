@@ -83,3 +83,11 @@ ROOT с TMVA (проверено на 6.30.08, `source /opt/fairsoft/install/bin
 Контейнер не нужен: все три макроса работают с плоскими TTree и сами включают
 нужные заголовки. Запускать с `-n` (без rootlogon) — иначе из `macro/`
 подхватится `rootlogon.C` и будет искать `libSpd*`.
+
+## Кластерный запуск сетки
+
+План запуска 432 конфигов на кластере, параллелизация и формат результатов:
+[`tmp/grid_search_plan/CLUSTER_PLAN.md`](tmp/grid_search_plan/CLUSTER_PLAN.md),
+[`tmp/grid_search_plan/OUTPUT_FORMAT.md`](tmp/grid_search_plan/OUTPUT_FORMAT.md).
+Тренер с версии 2 пишет в `scores.root` кинематику (`eta, phi, clusterPt, n_cells`)
+и `wall_s` в `metrics.json` — это нужно для графиков эффективности по pT/η.
