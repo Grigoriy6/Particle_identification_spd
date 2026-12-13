@@ -9,7 +9,7 @@ RECO DST (spdsim: MCEvent., MCParticles, EcalMCHits, RCEcalClusters, ...)
    │  Reco2RawDatasetFullMCTree.C
    ▼
 RawDataset.root      clusters / cells / mcparts (полная MC-цепочка, file_id)
-   │  LabelFilterRawDataset.C          правила v2, метки 0…6
+   │  LabelFilterRawDataset.C          правила v3, метки 0…8
    ▼
 MarkedDataset.root   clusters(+label) / cells / mcparts / metadata
    ├── InvariantMassFilter.C        ROC и спектры парных масс
@@ -84,11 +84,15 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 
 ## Версии и происхождение
 
-- `LabelFilterRawDataset.C` здесь — **v2**: md5 `4e455305e851c5b8950db5082e6cc00e`,
-  именно им размечен `labeled_dataset_full_pt1GeV.root` (совпадает с
-  `producer.macro_md5` в его `metadata`).
-- Локальная копия в `spdroot/macro/spdroot_mephi/` теперь тоже **v2** (та же
-  md5). Историческая **v1** (`7263b35a…`, ею размечены `labeled_dataset_4m*.root`
+- `LabelFilterRawDataset.C` здесь — **v3**: 9 классов 0…8 (md5
+  `2b98dba59e83c4684eb3cf02a4e78ada`, коммит `825a8d2`). Это текущая версия
+  разметки; ею размечен
+  `minbias_simufpt4GeV_pt4GeV_merged_separation_labeling.root`.
+- `labeled_dataset_full_pt1GeV.root` размечен ещё **v2**
+  (`4e455305e851c5b8950db5082e6cc00e`, совпадает с `producer.macro_md5` в его
+  `metadata`); в v2 класс 5 — `gamma_primary` (782 кластера). Под v3 он не
+  переразмечался.
+- Историческая **v1** (`7263b35a…`, ею размечены `labeled_dataset_4m*.root`
   — там класса 5 нет) в рабочей копии не сохранилась.
 - `Reco2RawDatasetFullMCTree.C` — версия с `file_id` и `f2r_useAllCycles`
   (ею сделан raw для 9899); дефолты путей приведены к стилю репозитория
@@ -108,6 +112,9 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 | `labeled_dataset_4m_gt1GeV.root` | — | 3,4 ГБ | v1 | 0 |
 | `testminbias_fullmc.root` | 90 380 | 19 МБ | v1 | 0 |
 
+Таблица показывает, какими правилами размечены существующие датасеты; код
+разметки в репозитории уже **v3**.
+
 `labeled_dataset_full_pt1GeV.root`: sha256 `d1731384…`, `metadata` — 32 ключа,
 `param.energy_threshold=NA` (энергофильтр выключен).
 
@@ -119,12 +126,13 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 
 Открытые места:
 
-1. v2-макрос лежит здесь и в `spdroot/macro/spdroot_mephi/`; историческая копия
-   v1 и папка `labelupd/` удалены, версия в git `spdroot` не зафиксирована.
+1. Текущий v3-макрос лежит здесь и в `spdroot/macro/spdroot_mephi/`; большие
+   датасеты размечены старыми v2/v1, историческая копия v1 и папка `labelupd/`
+   удалены, версия в git `spdroot` не зафиксирована.
 2. `InvariantMassFilter.C` не пишет `metadata`/provenance, хотя у датасетов он есть.
 3. AUC в фильтре определён как площадь rejection-vs-efficiency и при ε ≈ 1
    вырождается; в отчёте предложена таблица rejection@dM.
-4. `labeled_dataset_4m*.root` нужно переразметить v2, иначе масс-фильтру там
+4. `labeled_dataset_4m*.root` нужно переразметить v3, иначе масс-фильтру там
    не с чем считать сигнал.
 5. ~~Генератора `metadata` (AddMetadata) в репозитории нет — дерево готовилось
    отдельным шагом на AFS.~~ **Закрыто:** `AddMetadata.C` добавлен, операционный
