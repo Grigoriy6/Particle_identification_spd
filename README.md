@@ -30,6 +30,7 @@ MarkedDataset.root   clusters(+label) / cells / mcparts / metadata
 | `InvariantMassFilter.C` | 3a | все пары кластеров в событии, `m=√(2E₁E₂(1−cosθ))`, скан окна `dM` вокруг m(π⁰)/m(η), 3 ROC | png/root/csv |
 | `ClusterTreeStatistics.C` | 3b | изоморфно-инвариантные ключи деревьев (pdg / states / deposit), полные таблицы | root/csv + консоль |
 | `TreeStatisticsViewer.C` | 3c | агрегированные деревья в self-contained HTML; merge-join по `(file_id,run,event,cluster)` — тянет 19 ГБ | html/csv |
+| `bdt_prod/` | 4 | BDT-этап: `BDTPreprocess.C` → `BDTTrainBinary.C` → `BDTScanBinary.C`; данные и результаты не входят | `runs/`, `*.root` |
 | `ops/` | — | Slurm-раннеры (raw → label → merge+metadata), генератор манифеста, финальный валидатор; см. `ops/README.md` | — |
 
 Сигнатуры (по умолчанию):
@@ -156,6 +157,23 @@ root -l -b -q 'spdroot_mephi/photon_iden_ecal_pipeline/TreeStatisticsViewer.C("m
 манифеста и заметки по окружению/EOS/Kerberos (ccache, `--array=1-1`, ARG_MAX,
 AddMetadata на локальном диске) — см. `ops/README.md`.
 
+## BDT-этап (`bdt_prod/`)
+
+Три макроса для 9-классового ECAL-датасета:
+
+- `BDTPreprocess.C` — сырые кластеры → `features` (30 float-признаков, метка,
+  веса, folds);
+- `BDTTrainBinary.C` — одна бинарная BDT-модель, ROC AUC;
+- `BDTScanBinary.C` — скан гиперпараметров поверх обучения.
+
+Подробности — в `bdt_prod/DOCUMENTATION.md`, быстрый старт — в
+`bdt_prod/README.md`. Датасет с признаками опубликован на Hugging Face:
+https://huggingface.co/datasets/Grigoriy6/MergedParticlesSeparationEcal
+
+Код в репозитории лежит в `bdt_prod/`; при запуске из клона используйте пути
+`bdt_prod/...` и явно задавайте `outdir`/`workdir`. В раскладке `spdroot`
+работают пути `spdroot_mephi/bdt_prod/...`.
+
 ## Репозиторий
 
 Это отдельный git-репозиторий, вложенный в `spdroot` (который его не отслеживает).
@@ -166,10 +184,4 @@ git log --oneline
 git status
 ```
 
-Подключение удалённого репозитория (когда будет URL):
-
-```bash
-git remote add origin git@github.com:<user>/photon_iden_ecal_pipeline.git
-git branch -M main
-git push -u origin main
-```
+Репозиторий: https://github.com/Grigoriy6/Particle_identification_spd

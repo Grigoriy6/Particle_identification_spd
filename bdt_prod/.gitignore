@@ -1,0 +1,8 @@
+# build artifacts of ACLiC
+*_C.so
+*_C.d
+*.pcm
+# generated data / runs
+data/
+work/
+runs/

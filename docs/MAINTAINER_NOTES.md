@@ -6,12 +6,15 @@ pitfalls. User-facing overview is `README.md`; Slurm details are in `ops/README.
 
 ## What this repo is
 
-Single git repo for the π⁰/γ ECAL pipeline. Canonical sources for:
+Single git repo for the π⁰/γ ECAL pipeline and the BDT stage. Canonical sources for:
 
 - `Reco2RawDatasetFullMCTree.C` — RECO DST → `clusters/cells/mcparts` (+`file_id`)
-- `LabelFilterRawDataset.C` — v2 labelling (classes 0…6), optional E/pT cuts
+- `LabelFilterRawDataset.C` — current v3 labelling (classes 0…8), optional E/pT cuts;
+  historical datasets `labeled_dataset_full_pt1GeV.root` / `4m` use v2 / v1
 - `AddMetadata.C` — provenance tree `metadata` in the final merged file
 - `InvariantMassFilter.C`, `ClusterTreeStatistics.C`, `TreeStatisticsViewer.C` — analysis
+- `bdt_prod/` — BDT stage: `BDTPreprocess.C`, `BDTTrainBinary.C`, `BDTScanBinary.C`;
+  see `bdt_prod/DOCUMENTATION.md`
 - `ops/` — Slurm runners, manifest generator, final validator, ops README
 - `check_state.sh`, `MANIFEST.tsv` — hash/origin bookkeeping
 
@@ -21,7 +24,7 @@ Remote: `https://github.com/Grigoriy6/Particle_identification_spd.git` (branch `
 
 | file | md5 | note |
 |---|---|---|
-| `LabelFilterRawDataset.C` | `4e455305e851c5b8950db5082e6cc00e` | **v2**, used for `labeled_dataset_full_pt1GeV.root`; matches `producer.macro_md5` |
+| `LabelFilterRawDataset.C` | current v3: `2b98dba59e83c4684eb3cf02a4e78ada`; historical v2: `4e455305e851c5b8950db5082e6cc00e` | current v3 (9 classes); v2 used for `labeled_dataset_full_pt1GeV.root` |
 | `Reco2RawDatasetFullMCTree.C` | (regenerate via `check_state.sh --update`) | version with `file_id` + `f2r_useAllCycles`; produced raw for 9899 |
 | `AddMetadata.C` | `6937f3b0f2f4ac6f00c000bc15985757` (pre-repo copy) | provenance step; was not in `spdroot` |
 
