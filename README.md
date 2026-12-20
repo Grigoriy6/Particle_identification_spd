@@ -49,7 +49,7 @@ AddMetadata(finalFile, manifest, macroPath, stage="labeled", generator="...",
 InvariantMassFilter(inFile, outDir, maxEvents=-1, nSteps=300, dMmax=0.30)
 ClusterTreeStatistics(inFile, outDir, maxEvents=-1, dumpLimit=-1, topN=-1)
 TreeStatisticsViewer(inFile, outHtml, ptMin=0, enMin=0, enMax=1e30,
-                     maxClusters=-1, maxTreesPerClass=0, enDatasetMin=0)
+                     maxClusters=-1, maxTreesPerClass=1000, enDatasetMin=0)
 ```
 
 `Reco2Raw...` по умолчанию читает только старший цикл `spdsim`

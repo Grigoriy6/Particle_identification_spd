@@ -23,9 +23,9 @@
 // std::map<std::string>/std::map<int> nodes needed tens of GB).
 //
 // Output: one HTML file with the dataset metadata header and an accordion over
-// the label classes 0..8; every class expands into the full table of its trees
-// (count, % of the class, % of the dataset, <E>, <n_cells>) with search,
-// sorting and "show all".  Also a CSV with the same table.
+// the label classes 0..8; every class expands into the table of its most
+// populated trees (maxTreesPerClass, default 1000; 0 = all trees) with search,
+// sorting and "show all".  The CSV always contains the full table of all trees.
 //
 // Usage (cwd macro/):
 //   root -l -b -q 'spdroot_mephi/TreeStatisticsViewer.C()'
@@ -394,7 +394,7 @@ void TreeStatisticsViewer(
     Double_t       enMin   = 0.0,
     Double_t       enMax   = 1e30,
     Long64_t       maxClusters = -1,
-    Long64_t       maxTreesPerClass = 0,
+    Long64_t       maxTreesPerClass = 1000,
     Double_t       enDatasetMin = 0.0)
 {
     TFile* fin = TFile::Open(inFile, "READ");
@@ -599,7 +599,8 @@ void TreeStatisticsViewer(
     /* ------------- per-class tables for the HTML (top-N, optional) ----------- */
     /* A big sample can produce over a million distinct trees; the HTML then
        becomes unusable, while the CSV stays the full record.  maxTreesPerClass
-       limits the tables to the most populated trees (0 = keep everything). */
+       limits the tables to the most populated trees (0 = keep everything;
+       default 1000 per class). */
 
     std::map<Int_t, std::vector<const std::pair<const std::string, TsStat>*> > htmlTrees;
     Long64_t nShown = 0;
